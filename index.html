@@ -33,6 +33,8 @@ h3{font-size:12.5px;color:var(--mut);margin:12px 0 0;font-weight:600}
 .plan{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;text-align:center}
 .plan div{background:var(--chip);border-radius:8px;padding:6px 2px;font-size:11.5px;color:var(--mut)}.plan b{display:block;color:var(--ink);font-size:13px}
 table{width:100%;border-collapse:collapse;font-size:13.5px;margin:6px 0 12px}td,th{padding:6px 4px;border-bottom:1px solid var(--ln);text-align:right}th:first-child,td:first-child{text-align:left}
+.cbar{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;align-items:center}.lk{font-size:13px;border:1px solid var(--ln);border-radius:8px;padding:7px 11px;color:var(--ink);text-decoration:none;background:var(--card)}
+.chw{margin-top:10px}.chw canvas{display:block}
 footer{color:var(--mut);font-size:12px;margin-top:14px}
 </style></head><body>
 <header><div><h1>Short Scanner</h1><div id="st">Starting…</div><div id="btc"></div></div>
@@ -102,7 +104,7 @@ function analyze(t,k15,k1h,k1d,oiH,pi,btc){
   const base=cs>=5&&sup>=1.5?"FULL":allC&&cs>=4?"GREEN":allC&&cs>=3?"LIGHT":cp.filter(v=>v>=.5).length>=3?"WAIT":"LOW";
   const tier=veto.length?"BLOCKED":base;
   const h30=mx(D.map(x=>x.h)),dMa=avg(D.slice(-25).map(x=>x.c));
-  return{sym:t.symbol,pct24,pump,lo:c[li].l,drop:(peak-price)/peak*100,price,peak,stop,tp1,tp2,ent2,rr1,rrR,spd,pts,det,V,veto,tier,base,pct,sum,na:5,sup,
+  return{sym:t.symbol,pct24,pump,lo:c[li].l,drop:(peak-price)/peak*100,price,peak,stop,tp1,tp2,ent2,rr1,rrR,spd,pts,det,V,veto,tier,base,pct,sum,na:5,sup,ch:{a:c.slice(-96).map(x=>[x.o,x.h,x.l,x.c,x.v]),b:H.slice(-72).map(x=>[x.o,x.h,x.l,x.c,x.v]),vw},
     ctx:((price/h30-1)*100).toFixed(0)+"% from 30d high · "+((price/dMa-1)*100).toFixed(0)+"% vs daily MA25",btcw:btc.chg>2};
 }
 
@@ -121,6 +123,8 @@ function card(r){
   <div class="sub">Price ${fp(r.price)} · peak ${fp(r.peak)} · pumped +${r.pump.toFixed(0)}% · ${esc(r.ctx)}</div>
   <div class="bar"><i style="width:${r.pct}%"></i></div>
   <div class="row"><span class="lab ${r.tier}">${T} · ${Math.round(r.pct)}%</span><span class="sub">core ${r.sum}/5 · extra ${r.sup}/3 · safety ${3-r.veto.length}/3</span></div>
+  <div class="cbar"><button class="cb" data-s="${esc(r.sym)}">Chart</button><a class="lk" href="https://www.tradingview.com/chart/?symbol=BINANCE:${esc(r.sym)}.P" target="_blank" rel="noopener">TradingView</a><a class="lk" href="https://www.binance.com/en/futures/${esc(r.sym)}" target="_blank" rel="noopener">Binance</a></div>
+  <div class="chw" id="ch-${esc(r.sym)}" hidden><div class="cbar"><button class="tf" data-s="${esc(r.sym)}" data-t="a">15m</button><button class="tf" data-s="${esc(r.sym)}" data-t="b">1h</button></div><canvas></canvas><div class="sub"></div></div>
   ${note?`<div class="note">${esc(note)}</div>`:""}${r.tier!="BLOCKED"&&miss.length?`<div class="miss">Not yet: ${esc(miss.join(", "))}</div>`:""}
   ${r.drop>=6&&r.tier!="BLOCKED"?`<div class="miss">Already ${r.drop.toFixed(0)}% below peak: use the retest limit, not market.</div>`:""}
   ${r.btcw?'<div class="miss">BTC is surging: use smaller size.</div>':""}
@@ -139,6 +143,33 @@ function jview(){
   <h3>Signals: result</h3><table><tr><th>Tier</th><th>Signals</th><th>Win</th><th>Loss</th><th>Open</th><th>Win %</th></tr>${tr||'<tr><td colspan="6">No signals yet</td></tr>'}</table>
   <h3>Pumped coins</h3><table><tr><th>Coin</th><th>Pumped</th><th>Now vs top</th><th>Max fall</th><th>Best match</th><th>Result</th></tr>${rows}</table>`;
 }
+const chOpen={};
+function drawCh(sym){
+  const r=data.find(x=>x.sym==sym),w=$("#ch-"+sym);
+  if(!r||!w){delete chOpen[sym];return}
+  w.hidden=false;const tf=chOpen[sym],cd=r.ch[tf],cv=w.querySelector("canvas"),W=cv.parentNode.clientWidth||340,dpr=window.devicePixelRatio||1,PH=190,VH=50,R=64;
+  cv.width=W*dpr;cv.height=(PH+VH+12)*dpr;cv.style.width=W+"px";cv.style.height=(PH+VH+12)+"px";
+  const g=cv.getContext("2d");g.scale(dpr,dpr);
+  const cs=getComputedStyle(document.body),col=v=>cs.getPropertyValue(v).trim()||"#888",n=cd.length,bw=(W-R)/n;
+  const lv=[["Entry",r.price,"#8a96a3"],["Stop",r.stop,col("--red")],["T1",r.tp1,col("--ok")],["T2",r.tp2,col("--ok")],["Peak",r.peak,col("--amb")]];
+  if(tf=="a")lv.push(["VWAP",r.ch.vw,"#6c8cff"]);
+  let hi=mx(cd.map(x=>x[1])),lo=mn(cd.map(x=>x[2]));lv.forEach(l=>{hi=Math.max(hi,l[1]);lo=Math.min(lo,l[1])});
+  const pd=(hi-lo)*.04||1e-9;hi+=pd;lo-=pd;
+  const Y=v=>(hi-v)/(hi-lo)*PH,vm=mx(cd.map(x=>x[4]))||1;g.font="11px system-ui";
+  cd.forEach((x,i)=>{
+    const cx=i*bw+bw/2,c=x[3]>=x[0]?col("--ok"):col("--red");g.strokeStyle=c;g.fillStyle=c;
+    g.beginPath();g.moveTo(cx,Y(x[1]));g.lineTo(cx,Y(x[2]));g.stroke();
+    g.fillRect(cx-bw*.35,Y(Math.max(x[0],x[3])),Math.max(bw*.7,1),Math.max(1,Math.abs(Y(x[0])-Y(x[3]))));
+    g.globalAlpha=.45;g.fillRect(cx-bw*.35,PH+10+VH-x[4]/vm*VH,Math.max(bw*.7,1),x[4]/vm*VH);g.globalAlpha=1;
+  });
+  lv.forEach(l=>{const y=Y(l[1]);g.strokeStyle=l[2];g.fillStyle=l[2];g.setLineDash([4,3]);g.beginPath();g.moveTo(0,y);g.lineTo(W-R,y);g.stroke();g.setLineDash([]);g.fillText(l[0]+" "+fp(l[1]),W-R+3,y+4)});
+  w.querySelector(".sub").textContent=(tf=="a"?"15m candles, last 24h":"1h candles, last 3 days")+" · volume bars at the bottom · dashed lines: entry, stop, targets, pump peak"+(tf=="a"?", VWAP (from the pump low)":"")+". Last closed candle is the right edge.";
+}
+$("#out").addEventListener("click",e=>{
+  const b=e.target.closest&&e.target.closest("button[data-s]");if(!b)return;const s=b.dataset.s;
+  if(b.classList.contains("cb")){if(chOpen[s]){delete chOpen[s];$("#ch-"+s).hidden=true}else{chOpen[s]="a";drawCh(s)}}
+  else{chOpen[s]=b.dataset.t;drawCh(s)}
+});
 const ord={FULL:0,GREEN:1,LIGHT:2,WAIT:3,LOW:4,BLOCKED:5};
 function render(){
   const cnt=g=>data.filter(r=>g.includes(r.tier)).length;
@@ -147,6 +178,7 @@ function render(){
   if(tab=="jr"){$("#out").innerHTML=jview();return}
   const show=data.filter(r=>tab=="sig"?["FULL","GREEN","LIGHT"].includes(r.tier):tab=="wait"?r.tier=="WAIT":true).sort((a,b)=>ord[a.tier]-ord[b.tier]||b.pct-a.pct);
   $("#out").innerHTML=show.map(card).join("")||`<p class="sub">${tab=="sig"?"No signal right now (needs all 5 core points and all safety checks). Check the Waiting tab.":"Nothing here right now."}</p>`;
+  Object.keys(chOpen).forEach(drawCh);
 }
 
 async function notify(){
