@@ -11,7 +11,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,8 +20,12 @@ jobs:
       - name: Restore bot state
         run: |
           git fetch --depth=1 origin bot-data 2>/dev/null && git show FETCH_HEAD:bot-state.json > bot-state.json || echo "no saved state yet"
-      - name: Run bot
-        run: node bot.js
+      - name: Run bot (4 scans, 2 minutes apart)
+        run: |
+          for i in 1 2 3 4; do
+            node bot.js
+            if [ "$i" -lt 4 ]; then sleep 120; fi
+          done
       - name: Save bot state
         run: |
           mkdir /tmp/data && cp bot-state.json /tmp/data/ && cd /tmp/data
