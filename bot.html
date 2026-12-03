@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Paper Bot Results</title>
+<style>
+:root{--bg:#e9eef2;--card:#fff;--ink:#13222d;--mut:#5d6f7c;--ln:#d3dce3;--red:#c8362f;--ok:#17805f;--chip:#f1f5f8}
+@media(prefers-color-scheme:dark){:root{--bg:#10202a;--card:#182c38;--ink:#e7eef3;--mut:#96a9b6;--ln:#294253;--red:#ff6b62;--ok:#4fd1a3;--chip:#20394a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:max(14px,env(safe-area-inset-top)) 12px 24px;max-width:760px;margin-inline:auto}
+h1{font-size:20px;margin:0}h3{font-size:13px;color:var(--mut);margin:16px 0 4px;font-weight:600}.sub{color:var(--mut);font-size:12.5px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-top:12px}
+.k{background:var(--card);border:1px solid var(--ln);border-radius:10px;padding:10px}.k b{display:block;font-size:19px;font-variant-numeric:tabular-nums}.k span{font-size:12px;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;border-bottom:1px solid var(--ln);text-align:right}th:first-child,td:first-child{text-align:left}
+.g{color:var(--ok)}.r{color:var(--red)}.bad{background:var(--card);border:1px solid var(--red);border-radius:10px;padding:10px;margin-top:10px;color:var(--red)}
+canvas{width:100%;height:150px;display:block;background:var(--card);border:1px solid var(--ln);border-radius:10px}
+button{font:inherit;font-size:13px;border:1px solid var(--ln);background:var(--card);color:var(--ink);border-radius:8px;padding:7px 11px}
+</style></head><body>
+<h1>Paper Bot Results</h1><div class="sub" id="hs">Loading…</div>
+<div id="out"></div><p class="sub">Virtual trades with real Binance prices, no real money. Entry, stop, targets and size come from the Short Scanner signals (FULL 1%, GREEN 0.75%, LIGHT 0.5% risk). Half the position exits at Target 1 and the stop moves to entry; the rest exits at Target 2. Fees 0.05% per side and 0.05% slippage are included. This is practice data, not a promise of future results.</p>
+<button id="rf">Refresh</button>
+<script>
+const SRC=new URLSearchParams(location.search).get("src")||"https://raw.githubusercontent.com/minhas0101/short-scanner/bot-data/bot-state.json";
+const $=s=>document.querySelector(s),f=(v,d=2)=>(v>=0?"+":"")+v.toFixed(d),cl=v=>v>=0?"g":"r",fp=x=>+x.toPrecision(5);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function draw(pts,base){
+  const cv=$("canvas"),W=cv.clientWidth,H=150,d=devicePixelRatio||1;cv.width=W*d;cv.height=H*d;const g=cv.getContext("2d");g.scale(d,d);
+  const ys=[base,...pts],hi=Math.max(...ys),lo=Math.min(...ys),p=(hi-lo)*.1||1,Y=v=>H-8-(v-lo+p/2)/(hi-lo+p)*(H-16),cs=getComputedStyle(document.body);
+  g.strokeStyle=cs.getPropertyValue("--ln");g.beginPath();g.moveTo(0,Y(base));g.lineTo(W,Y(base));g.stroke();
+  if(pts.length){g.strokeStyle=cs.getPropertyValue("--ok");g.lineWidth=2;g.beginPath();pts.forEach((v,i)=>{const x=pts.length>1?i/(pts.length-1)*(W-12)+6:W/2;i?g.lineTo(x,Y(v)):g.moveTo(x,Y(v))});g.stroke()}
+}
+async function load(){
+  let st;try{const r=await fetch(SRC+(SRC.includes("?")?"&":"?")+"t="+Date.now());if(!r.ok)throw new Error("HTTP "+r.status);st=await r.json()}
+  catch(e){$("hs").textContent="No bot data yet.";$("out").innerHTML='<div class="bad">Could not read the bot results ('+esc(e.message)+'). Run the "paper-bot" workflow once from the Actions tab and wait 1-2 minutes, then Refresh.</div>';return}
+  const h=st.health||{},T=st.trades||[],C=T.filter(t=>t.state=="closed"&&t.result!="unfilled"&&t.result!="cancelled"),open=T.filter(t=>t.state=="open"),pend=T.filter(t=>t.state=="pending"),unf=T.filter(t=>t.result=="unfilled").length;
+  const win=C.filter(t=>t.pnlUsd>0),los=C.filter(t=>t.pnlUsd<=0),net=C.reduce((a,t)=>a+t.pnlUsd,0),e0=st.equity0||1000,R=C.length?C.reduce((a,t)=>a+t.r,0)/C.length:0;
+  $("hs").textContent="Last run "+(h.at?new Date(h.at).toLocaleString():"-")+" · "+(h.ok?"working":"problem")+(h.scanned!=null?" · scanned "+h.scanned+" coins":"");
+  let eq=e0;const curve=[...C].sort((a,b)=>a.closedAt-b.closedAt).map(t=>eq+=t.pnlUsd);
+  const tiers=["FULL","GREEN","LIGHT"].map(k=>{const x=C.filter(t=>t.tier==k),w=x.filter(t=>t.pnlUsd>0).length;return x.length?`<tr><td>${k}</td><td>${x.length}</td><td>${w}</td><td>${Math.round(w/x.length*100)}%</td><td class="${cl(x.reduce((a,t)=>a+t.pnlUsd,0))}">${f(x.reduce((a,t)=>a+t.pnlUsd,0))}</td></tr>`:""}).join("");
+  const rows=[...T].reverse().slice(0,40).map(t=>`<tr><td>${esc(t.sym.replace("USDT",""))}</td><td>${t.tier}</td><td>${t.mode}</td><td>${fp(t.entry)}</td><td>${t.state=="closed"?esc(t.result):t.state}</td><td class="${t.pnlUsd!=null?cl(t.pnlUsd):""}">${t.pnlUsd!=null?f(t.pnlUsd):"-"}</td></tr>`).join("");
+  $("out").innerHTML=(h.ok?"":`<div class="bad">Bot problem: ${esc(h.error||"unknown")}. If this says "blocked location" or HTTP 451, the cloud runner cannot reach Binance and the bot must run on a server in another country.</div>`)+(h.note?`<p class="sub">${esc(h.note)}</p>`:"")+
+  `<div class="grid"><div class="k"><b>${T.length}</b><span>signals taken</span></div><div class="k"><b>${open.length+pend.length}</b><span>open / waiting</span></div><div class="k"><b>${C.length}</b><span>finished</span></div><div class="k"><b class="g">${win.length}</b><span>wins</span></div><div class="k"><b class="r">${los.length}</b><span>losses</span></div><div class="k"><b>${C.length?Math.round(win.length/C.length*100)+"%":"-"}</b><span>win rate</span></div><div class="k"><b class="${cl(net)}">${f(net)}</b><span>net profit (virtual $)</span></div><div class="k"><b class="${cl(net)}">${f(net/e0*100)}%</b><span>of $${e0} account</span></div><div class="k"><b class="${cl(R)}">${f(R)}R</b><span>average per trade</span></div><div class="k"><b>${unf}</b><span>limits never filled</span></div></div>
+  <h3>Account curve (virtual $${e0} start)</h3><canvas></canvas><h3>By tier</h3><table><tr><th>Tier</th><th>Trades</th><th>Wins</th><th>Win %</th><th>Net $</th></tr>${tiers||'<tr><td colspan="5">No finished trades yet</td></tr>'}</table>
+  <h3>Latest trades</h3><table><tr><th>Coin</th><th>Tier</th><th>Entry type</th><th>Entry</th><th>State/result</th><th>P/L $</th></tr>${rows||'<tr><td colspan="6">No trades yet</td></tr>'}</table>`;
+  draw(curve,e0);
+}
+$("rf").onclick=load;load();setInterval(load,300000);
+</script></body></html>
